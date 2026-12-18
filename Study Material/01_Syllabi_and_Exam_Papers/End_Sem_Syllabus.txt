@@ -1,0 +1,15 @@
+Syllabus for End-sem :
+Complete topic till mid sem
+(See the previous pdf shared)
+&
+SVM
+KNN
+Decision Tree
+Ensemble Technique
+Random forest
+K-means clustering
+
+Solve all the questions of mid sem(numerical as well as code )and sample paper  of mid sem provided earlier also solve the questions of quiz and follow the topics after mid sem I.e, SVM ,KNN, Decision Tree,Random forest , k means
+Practice questions on calculation of accuracy,recall, precision and f1 score
+Prepare thoroughly and try to perform well
+All the best 🤞

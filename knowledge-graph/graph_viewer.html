@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSE 3967 — Knowledge Graph Explorer</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --card: #263348; --text: #f1f5f9;
+      --muted: #94a3b8; --border: #334155;
+      --mid: #38bdf8; --end: #a855f7; --adv: #f59e0b;
+      --ok: #22c55e; --learn: #eab308; --none: #64748b;
+    }
+    * { box-sizing: border-box; font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; min-height: 100vh; font-size: 15px; line-height: 1.5; }
+    header { padding: 18px 24px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+    header h1 { margin: 0 0 2px; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; }
+    .sidebar h2 { margin-top: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+    button.active { border-color: #38bdf8; background: #0c4a6e; }
+    main { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; padding: 20px 24px; flex: 1; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; align-content: start; }
+    .node { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--mid); border-radius: 10px; padding: 12px; cursor: pointer; transition: transform .1s, border-color .15s; }
+    .node:hover { transform: translateY(-2px); border-color: #60a5fa; }
+    .node.selected { outline: 2px solid #38bdf8; }
+    .node.end_sem_core { border-left-color: var(--end); }
+    .node.advanced_extra { border-left-color: var(--adv); }
+    .badge { display: inline-block; font-size: 0.7rem; padding: 2px 7px; border-radius: 999px; background: var(--card); color: var(--muted); margin-right: 4px; }
+    .status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+    .not_started { background: var(--none); }
+    .learning { background: var(--learn); }
+    .practiced { background: #38bdf8; }
+    .mastered { background: var(--ok); }
+    .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; position: sticky; top: 16px; height: fit-content; }
+    .bar-wrap { background: var(--card); height: 10px; border-radius: 999px; overflow: hidden; margin: 10px 0 18px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width .25s; }
+    ul { padding-left: 18px; color: var(--muted); font-size: 0.88rem; }
+    a { color: #38bdf8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .prereq-pill { display: inline-block; background: #0f172a; border: 1px solid var(--border); padding: 3px 8px; border-radius: 6px; font-size: 0.78rem; margin: 3px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>CSE 3967 — Knowledge Graph & Mastery Tracker</h1>
+      <small style="color:var(--muted)">Click any concept to inspect prerequisites, unlocked topics, and study links</small>
+    </div>
+    <div class="controls">
+      <button class="active" data-filter="all">All (24)</button>
+      <button data-filter="mid_sem">Mid-Sem + End-Sem</button>
+      <button data-filter="end_sem_core">End-Sem Core</button>
+      <button data-filter="advanced_extra">Extra / Advanced</button>
+      <button id="resetBtn" title="Reset local mastery">Reset Progress</button>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span id="progressText" style="font-size:0.9rem; color:var(--muted)">Mastery: 0%</span>
+        <span style="font-size:0.8rem; color:var(--muted)">Blue = Mid-Sem | Purple = End-Sem Core | Amber = Extra</span>
+      </div>
+      <div class="bar-wrap"><div class="bar-fill" id="progressBar" style="width:0%"></div></div>
+      <div class="grid" id="nodeGrid"></div>
+    </section>
+
+    <aside class="sidebar" id="detailPanel">
+      <h2>Select a Concept</h2>
+      <p style="color:var(--muted); font-size:0.9rem;">Click any card on the left to see its prerequisites, what it unlocks, matching WhatsApp files, and mark your mastery status.</p>
+    </aside>
+  </main>
+
+  <script>
+    const GRAPH = {
+      nodes: [
+        {id:"aiml_foundations",title:"ML vs Classical Programming & Paradigms",unit:"Unit 1",co:"CO1",exam_scope:"mid_sem",doc_link:"../01_AIML_and_Regression.md",materials:["Mid_Sem_Exam_Oct2026.pdf","MLC1_Question_Bank.docx"]},
+        {id:"python_numpy_pandas",title:"NumPy Arrays, Broadcasting & Pandas",unit:"Unit 1",co:"CO1",exam_scope:"mid_sem",doc_link:"../00_Prerequisites_Refresher.md",materials:["MLC1_Sample_Questions.pdf","Lab3_Code_and_Output.pdf"]},
+        {id:"viz_stats_prob",title:"Matplotlib, Stats, Sampling & Correlation",unit:"Unit 2",co:"CO1",exam_scope:"mid_sem",doc_link:"../00_Prerequisites_Refresher.md",materials:["Mid_Sem_Exam_Oct2026.pdf","MLC1_Sample_Questions.pdf"]},
+        {id:"error_debugging",title:"Python & ML Error Debugging",unit:"Unit 7",co:"CO2",exam_scope:"mid_sem",doc_link:"../00_Prerequisites_Refresher.md",materials:["Mid_Sem_Exam_Oct2026.pdf","MLC1_Sample_Questions.pdf"]},
+        {id:"linear_regression",title:"Linear Regression (Simple, Multiple, OLS, GD)",unit:"Unit 3-4",co:"CO2",exam_scope:"mid_sem",doc_link:"../01_AIML_and_Regression.md",materials:["MLC1_Question_Bank.docx"]},
+        {id:"regression_metrics",title:"Regression Metrics (MAE, MSE, RMSE, R2)",unit:"Unit 3-4",co:"CO2",exam_scope:"mid_sem",doc_link:"../01_AIML_and_Regression.md",materials:["MLC1_Question_Bank.docx","MLC1_Sample_Questions.pdf"]},
+        {id:"nonlinear_feature_eng",title:"Non-Linear, Polynomial & Feature Eng.",unit:"Unit 5-6",co:"CO2",exam_scope:"mid_sem",doc_link:"../02_NonLinear_BiasVariance_Validation.md",materials:["Mid_Sem_Exam_Oct2026.pdf"]},
+        {id:"bias_variance",title:"Bias-Variance, Overfitting & Underfitting",unit:"Unit 8",co:"CO3",exam_scope:"mid_sem",doc_link:"../02_NonLinear_BiasVariance_Validation.md",materials:["Mid_Sem_Exam_Oct2026.pdf","MLC1_Sample_Questions.pdf"]},
+        {id:"train_test_validation",title:"Train-Test Split, Stratify, CV & Leakage",unit:"Unit 9",co:"CO3",exam_scope:"mid_sem",doc_link:"../02_NonLinear_BiasVariance_Validation.md",materials:["MLC1_Question_Bank.docx"]},
+        {id:"logistic_classification",title:"Classification & Logistic Regression",unit:"Unit 10-11",co:"CO4",exam_scope:"mid_sem",doc_link:"../03_Classification_Metrics_Distance_Scaling.md",materials:["MLC1_Question_Bank.docx","MLC1_Sample_Questions.pdf"]},
+        {id:"confusion_matrix_metrics",title:"Confusion Matrix, Precision, Recall, F1, ROC",unit:"Unit 10-11",co:"CO4",exam_scope:"mid_sem",doc_link:"../03_Classification_Metrics_Distance_Scaling.md",materials:["End_Sem_Syllabus.txt","MLC1_Question_Bank.docx"]},
+        {id:"feature_scaling",title:"Feature Scaling (Standard, MinMax, Robust)",unit:"Post-Mid",co:"CO5",exam_scope:"end_sem_core",doc_link:"../03_Classification_Metrics_Distance_Scaling.md",materials:["Assignment_4_Solutions.pdf","QUIZ-03_MLC1_05_12_2026.pdf"]},
+        {id:"knn",title:"K-Nearest Neighbors & Distance Metrics",unit:"Post-Mid",co:"CO5",exam_scope:"end_sem_core",doc_link:"../03_Classification_Metrics_Distance_Scaling.md",materials:["1.0-KNN Classification And Regression.pdf","2.0-Variants Of KNN.pdf"]},
+        {id:"svm_classifier",title:"SVM (Hyperplane, Margin, Hard vs Soft)",unit:"Post-Mid",co:"CO4",exam_scope:"end_sem_core",doc_link:"../04_SVM_and_Kernels.md",materials:["1.0-Support Vector Classifier Indepth Intuition.pdf","QUIZ-03_MLC1_05_12_2026.pdf"]},
+        {id:"svm_kernels",title:"SVM Kernels (Linear, Poly, RBF)",unit:"Post-Mid",co:"CO4",exam_scope:"end_sem_core",doc_link:"../04_SVM_and_Kernels.md",materials:["3.0-Support Vector Kernels.pdf","4.0-SVM Kernels Indepth Intuition.pdf"]},
+        {id:"decision_tree",title:"Decision Trees (Gini, Entropy, Pruning)",unit:"Post-Mid",co:"CO5",exam_scope:"end_sem_core",doc_link:"../05_Trees_Ensembles_RandomForest.md",materials:["1.0-Decision Tree Classifier Intuition.pdf","2.0-Decision Tree For Numerical Split.pdf"]},
+        {id:"ensemble_bagging_boosting",title:"Ensembles (Bagging vs Boosting, XGBoost)",unit:"Post-Mid",co:"CO5",exam_scope:"end_sem_core",doc_link:"../05_Trees_Ensembles_RandomForest.md",materials:["1.0-Bagging Technique.pdf","2.0-Adaboost Algorithm Indepth Intuition.pdf"]},
+        {id:"random_forest",title:"Random Forest Classifier & OOB",unit:"Post-Mid",co:"CO5",exam_scope:"end_sem_core",doc_link:"../05_Trees_Ensembles_RandomForest.md",materials:["Assignment_5_Solutions_Detailed.pdf","MLC1_Question_Bank.docx"]},
+        {id:"kmeans_clustering",title:"K-Means, Elbow/WCSS & Silhouette",unit:"Post-Mid",co:"CO6",exam_scope:"end_sem_core",doc_link:"../06_Unsupervised_and_Advanced_Topics.md",materials:["1.0-KMeans Algorithm.pdf","Assignment_6_KMeans_BreastCancer.pdf"]},
+        {id:"svr",title:"Support Vector Regression (SVR)",unit:"Advanced",co:"Extra",exam_scope:"advanced_extra",doc_link:"../04_SVM_and_Kernels.md",materials:["2.0-Support Vector Regressor Indepth Intuition.pdf"]},
+        {id:"hierarchical_dbscan",title:"Hierarchical Clustering & DBSCAN",unit:"Advanced",co:"Extra",exam_scope:"advanced_extra",doc_link:"../06_Unsupervised_and_Advanced_Topics.md",materials:["2.0-Hierarichal Clustering.pdf","DBSCAN_Implementation.ipynb"]},
+        {id:"pca",title:"Principal Component Analysis (PCA)",unit:"Advanced",co:"Extra",exam_scope:"advanced_extra",doc_link:"../06_Unsupervised_and_Advanced_Topics.md",materials:["PCA.pdf","PCA_Implementation.ipynb"]},
+        {id:"anomaly_detection",title:"Isolation Forest & Local Outlier Factor",unit:"Advanced",co:"Extra",exam_scope:"advanced_extra",doc_link:"../06_Unsupervised_and_Advanced_Topics.md",materials:["1.0-Isolation Forest Anomaly Detection.pdf","3.0-Local Outlier Factor Anomaly Detection.pdf"]},
+        {id:"collaborative_filtering",title:"Collaborative Filtering (CO6 Reference)",unit:"CO6 Ref",co:"CO6",exam_scope:"advanced_extra",doc_link:"../06_Unsupervised_and_Advanced_Topics.md",materials:["MLC1_Question_Bank.docx"]}
+      ],
+      edges: [
+        ["python_numpy_pandas","viz_stats_prob"],["python_numpy_pandas","error_debugging"],
+        ["aiml_foundations","linear_regression"],["viz_stats_prob","linear_regression"],
+        ["linear_regression","regression_metrics"],["linear_regression","nonlinear_feature_eng"],
+        ["nonlinear_feature_eng","bias_variance"],["train_test_validation","bias_variance"],
+        ["linear_regression","logistic_classification"],["logistic_classification","confusion_matrix_metrics"],
+        ["train_test_validation","feature_scaling"],["feature_scaling","knn"],
+        ["feature_scaling","svm_classifier"],["feature_scaling","kmeans_clustering"],
+        ["feature_scaling","pca"],["logistic_classification","svm_classifier"],
+        ["svm_classifier","svm_kernels"],["svm_classifier","svr"],
+        ["nonlinear_feature_eng","svm_kernels"],["bias_variance","decision_tree"],
+        ["decision_tree","ensemble_bagging_boosting"],["ensemble_bagging_boosting","random_forest"],
+        ["decision_tree","random_forest"],["knn","kmeans_clustering"],
+        ["kmeans_clustering","hierarchical_dbscan"],["viz_stats_prob","pca"],
+        ["decision_tree","anomaly_detection"],["knn","anomaly_detection"]
+      ]
+    };
+
+    const STORE_KEY = "cse3967_kg_mastery_v1";
+    let mastery = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    let currentFilter = "all";
+    let selectedId = null;
+
+    const byId = Object.fromEntries(GRAPH.nodes.map(n => [n.id, n]));
+
+    function getStatus(id) { return mastery[id] || "not_started"; }
+    function setStatus(id, val) {
+      mastery[id] = val;
+      localStorage.setItem(STORE_KEY, JSON.stringify(mastery));
+      render();
+      if (selectedId) showDetail(selectedId);
+    }
+
+    function render() {
+      const grid = document.getElementById("nodeGrid");
+      grid.innerHTML = "";
+      const visible = GRAPH.nodes.filter(n => currentFilter === "all" || n.exam_scope === currentFilter);
+      const examNodes = GRAPH.nodes.filter(n => n.exam_scope !== "advanced_extra");
+      const masteredCount = examNodes.filter(n => getStatus(n.id) === "mastered").length;
+      const pct = Math.round((masteredCount / examNodes.length) * 100);
+      document.getElementById("progressText").textContent = `Exam Readiness: ${masteredCount}/${examNodes.length} Core Topics Mastered (${pct}%)`;
+      document.getElementById("progressBar").style.width = `${pct}%`;
+
+      visible.forEach(n => {
+        const st = getStatus(n.id);
+        const div = document.createElement("div");
+        div.className = `node ${n.exam_scope} ${selectedId === n.id ? "selected" : ""}`;
+        div.innerHTML = `
+          <div style="font-weight:600; font-size:0.92rem; margin-bottom:6px;">
+            <span class="status-dot ${st}"></span>${n.title}
+          </div>
+          <div>
+            <span class="badge">${n.unit}</span>
+            <span class="badge">${n.co}</span>
+            <span class="badge">${st.replace("_"," ")}</span>
+          </div>`;
+        div.onclick = () => { selectedId = n.id; render(); showDetail(n.id); };
+        grid.appendChild(div);
+      });
+    }
+
+    function showDetail(id) {
+      const n = byId[id];
+      const prereqs = GRAPH.edges.filter(e => e[1] === id).map(e => byId[e[0]]);
+      const unlocks = GRAPH.edges.filter(e => e[0] === id).map(e => byId[e[1]]);
+      const st = getStatus(id);
+
+      document.getElementById("detailPanel").innerHTML = `
+        <h2>${n.title}</h2>
+        <div style="margin-bottom:12px;">
+          <span class="badge">${n.unit}</span>
+          <span class="badge">${n.co}</span>
+          <span class="badge">${n.exam_scope}</span>
+        </div>
+        <label style="font-size:0.85rem; color:var(--muted);">Mastery Status:</label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 16px;">
+          ${["not_started","learning","practiced","mastered"].map(s =>
+            `<button class="${st===s?'active':''}" onclick="setStatus('${id}','${s}')">${s.replace('_',' ')}</button>`
+          ).join("")}
+        </div>
+        <p style="font-size:0.9rem;"><strong>Study Guide:</strong> <a href="${n.doc_link}">${n.doc_link.replace('../','')}</a></p>
+        <div style="margin:12px 0;">
+          <strong style="font-size:0.88rem;">Prerequisites (${prereqs.length}):</strong><br/>
+          ${prereqs.length ? prereqs.map(p => `<span class="prereq-pill" onclick="selectedId='${p.id}';render();showDetail('${p.id}')">${p.title}</span>`).join("") : '<small style="color:var(--muted)">Root concept (no prerequisites)</small>'}
+        </div>
+        <div style="margin:12px 0;">
+          <strong style="font-size:0.88rem;">Unlocks (${unlocks.length}):</strong><br/>
+          ${unlocks.length ? unlocks.map(u => `<span class="prereq-pill" onclick="selectedId='${u.id}';render();showDetail('${u.id}')">${u.title}</span>`).join("") : '<small style="color:var(--muted)">Terminal / specialized topic</small>'}
+        </div>
+        <div>
+          <strong style="font-size:0.88rem;">Referenced WhatsApp Materials:</strong>
+          <ul>${n.materials.map(m => `<li>${m}</li>`).join("")}</ul>
+        </div>`;
+    }
+
+    document.querySelectorAll("[data-filter]").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("[data-filter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        render();
+      };
+    });
+    document.getElementById("resetBtn").onclick = () => {
+      localStorage.removeItem(STORE_KEY); mastery = {}; render();
+      if (selectedId) showDetail(selectedId);
+    };
+    render();
+  </script>
+</body>
+</html>
